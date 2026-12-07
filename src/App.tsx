@@ -1,10 +1,30 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "@/auth/AuthContext";
 import { homeFor, isOperator } from "@/auth/home";
 import { MobileShell, TabbedShell } from "@/components/MobileShell";
 import SplashScreen from "@/components/SplashScreen";
+import {
+  AdminLoginPage,
+  ForgotPasswordPage,
+  ResetPasswordPage,
+} from "@/ops/AdminAuthPages";
+import OpsAuditPage from "@/ops/OpsAuditPage";
+import OpsCounterPage from "@/ops/OpsCounterPage";
+import OpsCustomersPage, { OpsCustomerDetailPage } from "@/ops/OpsCustomersPage";
+import OpsDashboardPage from "@/ops/OpsDashboardPage";
+import OpsLookupPage from "@/ops/OpsLookupPage";
+import OpsPlansPage from "@/ops/OpsPlansPage";
+import OpsReportsPage from "@/ops/OpsReportsPage";
+import OpsSessionDetailPage from "@/ops/OpsSessionDetailPage";
+import OpsSessionsPage from "@/ops/OpsSessionsPage";
+import OpsSettingsPage from "@/ops/OpsSettingsPage";
+import OpsShell from "@/ops/OpsShell";
+import OpsStationDetailPage from "@/ops/OpsStationDetailPage";
+import OpsStationFormPage from "@/ops/OpsStationFormPage";
+import OpsStationsPage from "@/ops/OpsStationsPage";
+import OpsWalletPage from "@/ops/OpsWalletPage";
 import ActiveSessionPage from "@/pages/ActiveSessionPage";
 import BookingConfirmedPage from "@/pages/BookingConfirmedPage";
 import BookingsPage from "@/pages/BookingsPage";
@@ -13,18 +33,15 @@ import HomePage from "@/pages/HomePage";
 import HubDetailPage from "@/pages/HubDetailPage";
 import LoginPage from "@/pages/LoginPage";
 import OnboardingPage from "@/pages/OnboardingPage";
-import OpsAuditPage from "@/ops/OpsAuditPage";
-import OpsCounterPage from "@/ops/OpsCounterPage";
-import OpsDashboardPage from "@/ops/OpsDashboardPage";
-import OpsLookupPage from "@/ops/OpsLookupPage";
-import OpsReportsPage from "@/ops/OpsReportsPage";
-import OpsSessionsPage from "@/ops/OpsSessionsPage";
-import OpsShell from "@/ops/OpsShell";
-import OpsStationDetailPage from "@/ops/OpsStationDetailPage";
-import OpsStationsPage from "@/ops/OpsStationsPage";
 import ProfilePage from "@/pages/ProfilePage";
 import SessionEndedPage from "@/pages/SessionEndedPage";
 import WalletPage from "@/pages/WalletPage";
+
+// Split out: customers on mobile data never download the portal.
+const SuperPortal = lazy(() => import("@/super/SuperPortal"));
+const SuperLoginPage = lazy(() =>
+  import("@/super/SuperAuth").then((m) => ({ default: m.SuperLoginPage })),
+);
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -35,7 +52,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 /**
- * Role gate for the operator console.
+ * Role gate for the admin console.
  *
  * Convenience only — every /ops endpoint enforces the same rule server-side,
  * and must, because hiding a route hides nothing from anyone with a token and
@@ -45,7 +62,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 function RequireOperator({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) return <SplashScreen />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/ops/login" replace />;
   if (!isOperator(user)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
@@ -65,6 +82,11 @@ export default function App() {
         <Route path="/onboarding" element={<OnboardingPage />} />
         <Route path="/login" element={<LoginPage />} />
       </Route>
+
+      {/* Admin sign-in — its own design, outside both shells. */}
+      <Route path="/ops/login" element={<AdminLoginPage />} />
+      <Route path="/ops/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/ops/reset-password" element={<ResetPasswordPage />} />
 
       {/* The four top-level destinations. */}
       <Route
@@ -96,7 +118,7 @@ export default function App() {
         <Route path="/sessions/:sessionId/ended" element={<SessionEndedPage />} />
       </Route>
 
-      {/* Operator console. Its own shell: different navigation, different
+      {/* Admin console. Its own shell: different navigation, different
           density, and actions that cut mains power to a socket. */}
       <Route
         path="/ops"
@@ -107,14 +129,41 @@ export default function App() {
         }
       >
         <Route index element={<OpsDashboardPage />} />
+        <Route path="stations" element={<OpsStationsPage />} />
+        <Route path="stations/new" element={<OpsStationFormPage />} />
+        <Route path="stations/:stationId" element={<OpsStationDetailPage />} />
+        <Route path="stations/:stationId/edit" element={<OpsStationFormPage />} />
+        <Route path="sessions" element={<OpsSessionsPage />} />
+        <Route path="sessions/:sessionId" element={<OpsSessionDetailPage />} />
+        <Route path="wallet" element={<OpsWalletPage />} />
+        <Route path="reports" element={<OpsReportsPage />} />
         <Route path="counter" element={<OpsCounterPage />} />
         <Route path="lookup" element={<OpsLookupPage />} />
-        <Route path="stations" element={<OpsStationsPage />} />
-        <Route path="stations/:stationId" element={<OpsStationDetailPage />} />
-        <Route path="sessions" element={<OpsSessionsPage />} />
-        <Route path="reports" element={<OpsReportsPage />} />
+        <Route path="customers" element={<OpsCustomersPage />} />
+        <Route path="customers/:customerId" element={<OpsCustomerDetailPage />} />
+        <Route path="team" element={<Navigate to="/super/team" replace />} />
+        <Route path="plans" element={<OpsPlansPage />} />
         <Route path="audit" element={<OpsAuditPage />} />
+        <Route path="settings" element={<OpsSettingsPage />} />
       </Route>
+
+      {/* Super Admin portal. Guards itself: sign-in, MFA, then role. */}
+      <Route
+        path="/super/login"
+        element={
+          <Suspense fallback={<SplashScreen />}>
+            <SuperLoginPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/super/*"
+        element={
+          <Suspense fallback={<SplashScreen />}>
+            <SuperPortal />
+          </Suspense>
+        }
+      />
 
       <Route path="*" element={<NotFound />} />
     </Routes>

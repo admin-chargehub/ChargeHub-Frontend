@@ -69,7 +69,7 @@ export default function OpsCounterPage() {
 
   if (receipt) {
     return (
-      <OpsPage title="Counter">
+      <OpsPage title="Counter" narrow>
         <section className="card receipt">
           <span className="receipt-tick" aria-hidden="true">
             <CheckIcon />
@@ -122,7 +122,7 @@ export default function OpsCounterPage() {
   }
 
   return (
-    <OpsPage title="Counter" subtitle="Book someone in and take payment">
+    <OpsPage title="Counter" subtitle="Book someone in and take payment" narrow>
       <section className="card counter">
         <label className="field">
           <span className="field-label">Hub</span>

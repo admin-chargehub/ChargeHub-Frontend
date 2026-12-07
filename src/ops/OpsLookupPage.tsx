@@ -34,7 +34,7 @@ export default function OpsLookupPage() {
   });
 
   return (
-    <OpsPage title="Find a PIN" subtitle="Who does this code belong to?">
+    <OpsPage title="Find a PIN" subtitle="Who does this code belong to?" narrow>
       <section className="card">
         <label className="field">
           <span className="field-label">Access PIN</span>

@@ -2,86 +2,166 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { api } from "@/api/client";
-import { WarnIcon } from "@/components/icons";
+import { useAuth } from "@/auth/AuthContext";
+import { CounterIcon, SearchIcon, WarnIcon } from "@/components/icons";
 import { formatEnergy, formatNaira, formatWhen } from "@/lib/format";
 import { formatMinutes, PowerBadge, relativeTime } from "@/ops/PowerBadge";
+import {
+  ErrorState,
+  formatChange,
+  formatNairaCompact,
+  OpsPage,
+  percentChange,
+  Section,
+  Skeletons,
+  StatCard,
+  StatusPill,
+} from "@/ops/ui";
 
+// Re-exported for the pages that still import it from here.
+export { OpsPage } from "@/ops/ui";
+
+/** Figma "02 — Dashboard", plus the panels an operator actually acts on. */
 export default function OpsDashboardPage() {
+  const { user } = useAuth();
   // One request, polled. The dashboard is a wall display as much as a page —
-  // somebody leaves it open on a second monitor — so it refreshes itself
-  // rather than waiting to be reloaded.
-  const { data, isLoading, error } = useQuery({
+  // somebody leaves it open on a second monitor — so it refreshes itself.
+  const { data, isLoading, error, refetch, dataUpdatedAt } = useQuery({
     queryKey: ["ops", "dashboard"],
     queryFn: api.opsDashboard,
     refetchInterval: 15_000,
   });
 
+  const first = user?.full_name.split(" ")[0] ?? "there";
+  const subtitle = `Hello, ${first}. Here’s your network at a glance.`;
+
   if (isLoading) {
     return (
-      <OpsPage title="Dashboard">
-        <div className="ops-kpis">
+      <OpsPage title="Dashboard" subtitle={subtitle}>
+        <div className="stat-grid">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="skeleton" style={{ height: 92 }} />
+            <div key={i} className="skeleton" style={{ height: 96 }} />
           ))}
         </div>
+        <Skeletons count={3} />
       </OpsPage>
     );
   }
-
   if (error || !data) {
     return (
-      <OpsPage title="Dashboard">
-        <p className="error">{(error as Error)?.message ?? "Could not load"}</p>
+      <OpsPage title="Dashboard" subtitle={subtitle}>
+        <ErrorState error={error} onRetry={() => refetch()} />
       </OpsPage>
     );
   }
 
   const o = data.overview;
-  const generatorSites = data.stations.filter(
-    (s) => s.telemetry?.generator_running,
-  ).length;
+  const busyHubs = data.stations.filter((s) => s.outlets_in_use > 0).length;
+  const workingOutlets = o.outlets_total - o.outlets_faulty;
+  const revenue = formatChange(
+    percentChange(o.revenue_today_kobo, o.revenue_yesterday_kobo),
+    "vs yesterday",
+  );
+  const generatorSites = data.stations.filter((s) => s.telemetry?.generator_running).length;
 
   return (
-    <OpsPage
-      title="Dashboard"
-      subtitle={`${o.stations_online} of ${o.stations_total} hubs reporting`}
-    >
-      <div className="ops-kpis">
-        <Kpi label="Active sessions" value={String(o.sessions_active)} />
-        <Kpi
-          label="Outlets available"
-          value={`${o.outlets_available}/${o.outlets_total}`}
-          sub={`${o.outlets_in_use} in use`}
+    <OpsPage title="Dashboard" subtitle={subtitle}>
+      <div className="stat-grid">
+        <StatCard
+          label="Live hubs"
+          value={o.stations_online}
+          sub={
+            o.stations_online < o.stations_total
+              ? `${o.stations_total - o.stations_online} of ${o.stations_total} not reporting`
+              : o.stations_added_30d > 0
+                ? `+${o.stations_added_30d} this month`
+                : `All ${o.stations_total} reporting`
+          }
+          tone={o.stations_online < o.stations_total ? "warn" : "ok"}
+          to="/ops/stations"
         />
-        <Kpi label="Revenue today" value={formatNaira(o.revenue_today_kobo)} />
-        <Kpi label="Energy today" value={formatEnergy(o.energy_today_wh)} />
+        <StatCard
+          label="Active sessions"
+          value={o.sessions_active}
+          sub={
+            o.sessions_active === 0
+              ? "Nobody charging now"
+              : `Across ${busyHubs} ${busyHubs === 1 ? "hub" : "hubs"}`
+          }
+          tone={o.sessions_active === 0 ? "muted" : "ok"}
+          to="/ops/sessions"
+        />
+        <StatCard
+          label="Active outlets"
+          value={workingOutlets}
+          sub={`${o.outlets_in_use} currently in use`}
+          to="/ops/stations"
+        />
+        <StatCard
+          label="Today’s revenue"
+          value={formatNairaCompact(o.revenue_today_kobo)}
+          sub={revenue.text}
+          tone={revenue.tone}
+          to="/ops/reports"
+        />
       </div>
 
-      {/* Generator runtime is the number that turns into a fuel bill, so it
-          gets its own line rather than sitting in a grid of four. */}
+      <div className="row ops-quick">
+        <Link to="/ops/counter" className="btn btn-secondary grow">
+          <CounterIcon className="btn-icon" /> Walk-in booking
+        </Link>
+        <Link to="/ops/lookup" className="btn btn-ghost grow">
+          <SearchIcon className="btn-icon" /> Find a PIN
+        </Link>
+      </div>
+
       {o.generator_minutes_today > 0 && (
         <div className="card ops-alert">
           <WarnIcon className="ops-alert-icon" />
           <span>
-            <strong>
-              {formatMinutes(o.generator_minutes_today)} of generator runtime today
-            </strong>
-            {/* Runtime is cumulative for the day; generatorSites is right now.
-                Saying "across 0 hubs" of a non-zero total reads as a bug, so
-                the two facts are stated separately. */}
+            <strong>{formatMinutes(o.generator_minutes_today)} of generator runtime today</strong>
             <span className="muted">
               {generatorSites > 0
                 ? ` · ${generatorSites} ${generatorSites === 1 ? "hub is" : "hubs are"} running one now.`
                 : " · none running right now."}{" "}
-              Every minute here is diesel the solar array did not cover.
+              Every minute is diesel the solar array did not cover.
             </span>
           </span>
         </div>
       )}
 
+      <Section title="Station status" action={<Link to="/ops/stations" className="ops-more">View all</Link>}>
+        <div className="card card-flush">
+          <ul className="ops-rows">
+            {data.stations.slice(0, 6).map((s) => {
+              const online = s.telemetry?.is_online ?? false;
+              return (
+                <li key={s.id}>
+                  <Link to={`/ops/stations/${s.id}`} className="ops-rowlink">
+                    <span className={online ? "dot" : "dot dot-off"} aria-hidden="true" />
+                    <span className="grow">
+                      <span className="ops-row-title">{s.name}</span>
+                      <span className="muted small block">{s.address ?? "No address"}</span>
+                    </span>
+                    {s.telemetry && (
+                      <span className="wide-only">
+                        <PowerBadge source={s.telemetry.source} />
+                      </span>
+                    )}
+                    <StatusPill status={!s.is_active ? "Closed" : online ? "Online" : "Offline"} />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <p className="faint small center ops-synced">
+          Last synced {relativeTime(new Date(dataUpdatedAt).toISOString())} · refreshes every 15 s
+        </p>
+      </Section>
+
       {data.attention.length > 0 && (
-        <section className="ops-section">
-          <h2>Needs attention</h2>
+        <Section title="Needs attention">
           <div className="ops-list">
             {data.attention.map((a) => (
               <Link
@@ -89,9 +169,7 @@ export default function OpsDashboardPage() {
                 to={`/ops/stations/${a.station_id}`}
                 className="card card-link ops-row"
               >
-                <span className={`pill pill-${a.status === "fault" ? "bad" : "warn"}`}>
-                  {a.status}
-                </span>
+                <StatusPill status={a.status} />
                 <span className="grow">
                   <strong>
                     {a.station_name} · {a.outlet_label}
@@ -104,114 +182,60 @@ export default function OpsDashboardPage() {
               </Link>
             ))}
           </div>
-        </section>
+        </Section>
       )}
 
-      <section className="ops-section">
-        <h2>Hubs</h2>
-        <div className="ops-grid">
-          {data.stations.map((s) => (
-            <Link key={s.id} to={`/ops/stations/${s.id}`} className="card card-link">
-              <div className="row-between">
-                <h3 className="ops-card-title">{s.name}</h3>
-                {s.telemetry && <PowerBadge source={s.telemetry.source} />}
-              </div>
-              <p className="muted small">{s.address}</p>
+      <div className="ops-two">
+        <Section title="Expected next">
+          {data.upcoming.length === 0 ? (
+            <p className="muted small">No confirmed bookings waiting to be redeemed.</p>
+          ) : (
+            <div className="card card-flush">
+              <ul className="ops-rows">
+                {data.upcoming.slice(0, 5).map((b) => (
+                  <li key={b.id} className="ops-rowlink ops-rowstatic">
+                    <span className="grow">
+                      <span className="ops-row-title">{b.customer_name}</span>
+                      <span className="muted small block">
+                        {b.station_name} · {b.outlet_label}
+                      </span>
+                    </span>
+                    <span className="ops-row-right">
+                      <span className="small">{formatWhen(b.starts_at)}</span>
+                      <span className="muted small block">{formatNaira(b.amount_kobo)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Section>
 
-              <div className="ops-meters">
-                <Meter
-                  label="Available"
-                  value={s.outlets_available}
-                  total={s.outlets_total}
-                />
-                <span className="muted small">
-                  {s.outlets_in_use} in use
-                  {s.outlets_faulty > 0 && ` · ${s.outlets_faulty} faulty`}
-                </span>
-              </div>
-
-              {s.telemetry && !s.telemetry.is_online && (
-                <p className="pill pill-bad ops-offline">
-                  Offline · last seen {relativeTime(s.telemetry.last_seen_at)}
-                </p>
-              )}
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="ops-section">
-        <h2>Expected next</h2>
-        {data.upcoming.length === 0 ? (
-          <p className="muted">No confirmed bookings waiting to be redeemed.</p>
-        ) : (
-          <div className="ops-list">
-            {data.upcoming.slice(0, 6).map((b) => (
-              <div key={b.id} className="card ops-row">
-                <span className="grow">
-                  <strong>{b.customer_name}</strong>
-                  <span className="muted small block">
-                    {b.station_name} · {b.outlet_label}
-                  </span>
-                </span>
-                <span className="ops-row-right">
-                  <span className="small">{formatWhen(b.starts_at)}</span>
-                  <span className="muted small block">{formatNaira(b.amount_kobo)}</span>
-                </span>
-              </div>
-            ))}
+        <Section title="Today">
+          <div className="card deflist">
+            <div className="defrow">
+              <span className="muted">Energy delivered</span>
+              <strong>{formatEnergy(o.energy_today_wh)}</strong>
+            </div>
+            <div className="defrow">
+              <span className="muted">Revenue (net of refunds)</span>
+              <strong>{formatNaira(o.revenue_today_kobo)}</strong>
+            </div>
+            <div className="defrow">
+              <span className="muted">Outlets available now</span>
+              <strong>
+                {o.outlets_available} / {o.outlets_total}
+              </strong>
+            </div>
+            <div className="defrow">
+              <span className="muted">Faulty or offline</span>
+              <strong className={o.outlets_faulty ? "text-bad" : undefined}>
+                {o.outlets_faulty}
+              </strong>
+            </div>
           </div>
-        )}
-      </section>
+        </Section>
+      </div>
     </OpsPage>
-  );
-}
-
-function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="card kpi">
-      <span className="kpi-value">{value}</span>
-      <span className="kpi-label muted">{label}</span>
-      {sub && <span className="kpi-sub faint">{sub}</span>}
-    </div>
-  );
-}
-
-function Meter({ label, value, total }: { label: string; value: number; total: number }) {
-  const pct = total ? Math.round((value / total) * 100) : 0;
-  return (
-    <div className="meterline">
-      <span className="small">
-        {label} <strong>{value}</strong>/{total}
-      </span>
-      <span className="meterbar" aria-hidden="true">
-        <span className="meterbar-fill" style={{ width: `${pct}%` }} />
-      </span>
-    </div>
-  );
-}
-
-export function OpsPage({
-  title,
-  subtitle,
-  action,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      <header className="ops-head">
-        <span>
-          <h1>{title}</h1>
-          {subtitle && <p className="muted">{subtitle}</p>}
-        </span>
-        {action}
-      </header>
-      {children}
-    </>
   );
 }

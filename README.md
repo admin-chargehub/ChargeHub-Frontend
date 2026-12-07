@@ -80,8 +80,47 @@ src/
 - Station detail polls every 10 s. That is a placeholder — the design doc targets
   <2 s live status, which needs the WebSocket/IoT Core feed.
 
+## Admin console (`/ops`)
+
+Built from the Figma "ChargeHub Admin — Mobile UI" file, in its navy palette
+(scoped under `.admin` in `index.css`, so the customer app keeps its own).
+Sign in at <http://localhost:5173/ops/login> with any staff account listed in
+the backend README.
+
+| Figma screen | Route |
+|---|---|
+| 01 Operator Login | `/ops/login` (+ `/ops/forgot-password`, `/ops/reset-password`) |
+| 02 Dashboard | `/ops` |
+| 03 Stations | `/ops/stations` (+ `/ops/stations/new`) |
+| 04 UI Hub & Outlets | `/ops/stations/:id` (+ `/edit`) |
+| 05 Active Session / 06 End Session | `/ops/sessions/:id` |
+| 07 Daily Reports | `/ops/reports` |
+| 08 Wallet | `/ops/wallet` |
+
+Not in the design, added: Sessions list, Counter (walk-ins), Find a PIN,
+Customers, Plans & pricing, Audit trail, Settings, an alerts
+bell, receipts with refunds, CSV export, and a forced password change for
+accounts created with a temporary password.
+
+Layout: phone column with the Figma's bottom tab bar below 1024 px (a wider
+column on tablets); sidebar and two-column layouts on laptops; a centred,
+wider content area from 1440 px.
+
+## Super Admin portal (`/super`)
+
+Sign in at <http://localhost:5173/super/login>. The first visit sets up an
+authenticator app. Code is in `src/super/`, loaded on demand so customers never
+download it. Navigation and buttons follow the person's permissions; the server
+enforces them.
+
+Built from the Figma's 14 Super Admin screens. Added: Approvals, authenticator
+set-up with recovery codes, global search, phone layout and dark mode. Team
+management moved here from `/ops/team`.
+
+Screen Manager edits headings and notices (`ScreenContent.tsx` shows them), not
+layouts. Releases is a record of versions, not a deployer.
+
 ## Not built yet
 
-Booking confirmation, payments, session monitoring, PIN display, admin and
-technician portals, and the map view. This is the walking skeleton: auth →
-stations → outlets → availability, wired end to end and nothing more.
+Payments through a real gateway, the map view, and the
+WebSocket feed that would replace polling.

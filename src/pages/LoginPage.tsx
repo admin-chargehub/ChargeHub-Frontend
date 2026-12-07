@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 
+import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/AuthContext";
 import { homeFor } from "@/auth/home";
 import AppHeader from "@/components/AppHeader";
@@ -17,6 +18,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
+  const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -34,6 +36,8 @@ export default function LoginPage() {
       if (registering) await register(email, fullName, password);
       else await login(email, password);
     } catch (err) {
+      // Only staff have an authenticator; their form has the field for it.
+      if (err instanceof ApiError && err.status === 428) return navigate("/ops/login");
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setBusy(false);

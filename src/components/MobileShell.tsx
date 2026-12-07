@@ -1,6 +1,7 @@
 import { Outlet } from "react-router-dom";
 
 import DesktopNav from "@/components/DesktopNav";
+import { ScreenBanner } from "@/components/ScreenContent";
 import TabBar from "@/components/TabBar";
 
 /**
@@ -31,6 +32,7 @@ export function TabbedShell() {
     <>
       <DesktopNav />
       <div className="shell">
+        <ScreenBanner />
         <Outlet />
         <TabBar />
       </div>
